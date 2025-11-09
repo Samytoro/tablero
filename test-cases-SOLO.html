@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Casos de Prueba - SOLO</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: white;
+      padding: 40px;
+    }
+    .container {
+      max-width: 1800px;
+      margin: 0 auto;
+      background: rgba(6,182,212,0.95);
+      border-radius: 16px;
+      padding: 32px;
+      border: 3px solid rgba(6,182,212,0.8);
+    }
+    h1 {
+      font-size: 32px;
+      color: white;
+      margin-bottom: 20px;
+    }
+    .count {
+      background: white;
+      color: #0e7490;
+      padding: 8px 16px;
+      border-radius: 8px;
+      display: inline-block;
+      font-weight: 700;
+      margin-bottom: 20px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: rgba(15,23,42,0.9);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    thead {
+      background: rgba(6,182,212,0.98);
+    }
+    th {
+      padding: 14px 10px;
+      text-align: left;
+      color: white;
+      font-weight: 700;
+      border-bottom: 3px solid rgba(255,255,255,0.5);
+    }
+    td {
+      padding: 12px 10px;
+      color: rgba(255,255,255,0.85);
+      border-bottom: 1px solid rgba(148,163,184,0.3);
+    }
+    tr:hover {
+      background: rgba(255,255,255,0.1);
+    }
+    .id-badge {
+      background: rgba(255,255,255,0.2);
+      color: white;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-weight: 700;
+      font-family: monospace;
+    }
+    .priority {
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .alto { background: rgba(249,115,22,0.3); color: #f97316; border: 1px solid #f97316; }
+    .medio { background: rgba(234,179,8,0.3); color: #eab308; border: 1px solid #eab308; }
+    .bajo { background: rgba(34,197,94,0.3); color: #22c55e; border: 1px solid #22c55e; }
+  </style>
+  <script src="cases-data.js"></script>
+</head>
+<body>
+  <div class="container">
+    <h1>🧪 CASOS DE PRUEBA EJECUTADOS</h1>
+    <div class="count" id="count">Cargando...</div>
+    
+    <div style="overflow-x: auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th style="min-width:280px">Descripción</th>
+            <th>Prioridad</th>
+            <th style="min-width:220px">Datos Entrada</th>
+            <th style="min-width:200px">Precondiciones</th>
+            <th style="min-width:220px">Pasos</th>
+            <th style="min-width:220px">Resultado Esperado</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="7" style="text-align:center;padding:40px">Cargando datos...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    console.log('Script ejecutándose...');
+    console.log('TEST_CASES_DATA existe?', typeof TEST_CASES_DATA !== 'undefined');
+    
+    if (typeof TEST_CASES_DATA === 'undefined') {
+      document.getElementById('tbody').innerHTML = '<tr><td colspan="7" style="text-align:center;padding:40px;color:red;font-size:20px">❌ ERROR: TEST_CASES_DATA no está definido. Verifica que cases-data.js se cargó correctamente.</td></tr>';
+      document.getElementById('count').textContent = 'ERROR';
+      document.getElementById('count').style.background = 'red';
+    } else {
+      console.log('✅ TEST_CASES_DATA cargado:', TEST_CASES_DATA.length);
+      
+      const tbody = document.getElementById('tbody');
+      const count = document.getElementById('count');
+      
+      count.textContent = TEST_CASES_DATA.length + ' casos';
+      
+      const prioClass = {
+        'Alto': 'alto',
+        'Medio': 'medio',
+        'Bajo': 'bajo'
+      };
+      
+      tbody.innerHTML = TEST_CASES_DATA.map(tc => {
+        const truncate = (text, max) => {
+          if (!text) return '-';
+          return text.length > max ? text.substring(0, max) + '...' : text;
+        };
+        
+        return `
+          <tr>
+            <td><span class="id-badge">${tc.id}</span></td>
+            <td>${tc.descripcion || '-'}</td>
+            <td><span class="priority ${prioClass[tc.prioridad] || ''}">${tc.prioridad || '-'}</span></td>
+            <td style="font-size:11px">${truncate(tc.datos_entrada, 100)}</td>
+            <td style="font-size:11px">${truncate(tc.precondiciones, 80)}</td>
+            <td style="font-size:11px">${truncate(tc.pasos, 100)}</td>
+            <td style="font-size:11px">${truncate(tc.resultado_esperado, 100)}</td>
+          </tr>
+        `;
+      }).join('');
+      
+      console.log('✅ Tabla renderizada con', TEST_CASES_DATA.length, 'casos');
+    }
+  </script>
+</body>
+</html>

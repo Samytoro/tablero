@@ -1,0 +1,629 @@
+[
+  {
+    "familia": "Idoneidad funcional",
+    "subatributo": "Completitud",
+    "id": "HU-001",
+    "title": "Validación completa de campos obligatorios",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Información: plantilla de User Story y lista de campos obligatorios (provista por Product Owner).",
+      "Acceso al repositorio y a `just setup` (DevOps).",
+      "No requiere otras HUs previas."
+    ],
+    "narrativa": "Como Product Owner, Quiero que Gadget Inspector detecte todos los campos obligatorios en una User Story Para asegurar que ninguna User Story entre al backlog incompleta",
+    "scenarios": [
+      "Scenario: Todas las fields obligatorias presentes\n  Given una User Story con todos los campos obligatorios (title, description, acceptance_criteria, assigned_to, effort, priority, area, iteration)\n  When se envía POST /validar\n  Then la respuesta tendrá status 200\n  And el body.errors será una lista vacía",
+      "Scenario: Campo obligatorio faltante devuelve error específico\n  Given una User Story sin el campo \"title\"\n  When se envía POST /validar\n  Then la respuesta tendrá status 200\n  And body.errors contendrá un item con field: \"title\" y code: \"MISSING_FIELD\"\n  And el mensaje sugerirá cómo rellenar el campo",
+      "Scenario: Múltiples campos faltantes devuelven lista completa de errores\n  Given una User Story sin \"title\" y sin \"effort\"\n  When se envía POST /validar\n  Then la respuesta tendrá status 200\n  And body.errors contendrá al menos dos items identificando \"title\" y \"effort\"\n  And la propiedad summary indicará \"2 errors\""
+    ]
+  },
+  {
+    "familia": "Idoneidad funcional",
+    "subatributo": "Corrección",
+    "id": "HU-002",
+    "title": "Validación correcta del contenido según reglas de negocio",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "HU-001 completada: la validación de campos debe existir antes de validar reglas más complejas.",
+      "Definición de reglas de negocio y ejemplos (Business Analyst / QA)."
+    ],
+    "narrativa": "Como Analista de Calidad, Quiero que Gadget Inspector verifique que la User Story cumple las reglas de formato narrativo y negocio Para prevenir entradas incorrectas que invaliden el proceso de desarrollo",
+    "scenarios": [
+      "Scenario: Formato narrativo válido (como/quiero/para)\n  Given una User Story cuya description contiene las palabras clave \"como\", \"quiero\", \"para\" (o sinónimos aceptados)\n  When se envía POST /validar\n  Then la respuesta tendrá status 200\n  And body.errors será []",
+      "Scenario: Formato narrativo inválido devuelve error semántico\n  Given una User Story cuya description no contiene rol ni propósito\n  When se envía POST /validar\n  Then la respuesta tendrá status 200\n  And body.errors incluirá un item con code: \"INVALID_NARRATIVE\" y detalle indicando partes faltantes",
+      "Scenario: Reglas compuestas (AND/OR) se evalúan correctamente\n  Given una regla compuesta configurada (por ejemplo: aceptar sinónimo A OR sinónimo B para rol)\n  And la description contiene solo sinónimo B\n  When se procesa la User Story\n  Then la regla compuesta se considera satisfecha\n  And no habrá error relacionado con la narrativa"
+    ]
+  },
+  {
+    "familia": "Idoneidad funcional",
+    "subatributo": "Idoneidad",
+    "id": "HU-003",
+    "title": "Validación de idoneidad del contenido para propósito de negocio",
+    "priority": "Alta",
+    "estimate": "8 puntos (≈ 3 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "HU-002 completada: las reglas de formato y negocio deben estar implementadas.",
+      "Objetivos de negocio y criterios de éxito (Product Owner)."
+    ],
+    "narrativa": "Como Product Owner, Quiero que Gadget Inspector evalúe si la User Story es relevante y suficiente para el objetivo de negocio Para evitar historias que no aporten valor",
+    "scenarios": [
+      "Scenario: User Story relevante marcada como apta\n  Given una User Story con acceptance_criteria claros y medibles\n  When se envía POST /validar\n  Then la respuesta indicará \"fit_for_purpose\": true\n  And body.errors estará vacío",
+      "Scenario: User Story no cumple idoneidad por criterios vagos\n  Given una User Story con acceptance_criteria como \"Mejorar\" (vago)\n  When se envía POST /validar\n  Then body.errors incluirá code: \"UNMEASURABLE_ACCEPTANCE_CRITERIA\"\n  And se sugerirá reescritura con criterios medibles (ej. Given/When/Then)",
+      "Scenario: Recomendación de descomposición cuando US es demasiado grande (epic)\n  Given una User Story cuya descripción y criterios exceden umbral de complejidad (length > 2000 chars o > 10 acceptance criteria)\n  When se procesa la validación\n  Then body.warnings incluirá \"SPLIT_RECOMMENDATION\" y sugerencias de descomposición"
+    ]
+  },
+  {
+    "familia": "Eficiencia de rendimiento",
+    "subatributo": "Tiempo de respuesta (temporal behavior)",
+    "id": "HU-004",
+    "title": "Respuesta dentro de SLA para validación individual",
+    "priority": "Alta",
+    "estimate": "8 puntos (≈ 3 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Entorno de staging desplegado y monitorización (Dynatrace) configurada (DevOps/SRE).",
+      "Dataset de referencia para medir latencias (SRE/QA)."
+    ],
+    "narrativa": "Como SRE, Quiero que Gadget Inspector responda la validación individual en menos de 500ms en condiciones nominales Para garantizar experiencia aceptable y uso interactivo en pipelines",
+    "scenarios": [
+      "Scenario: Validación p95 por debajo de 500ms\n  Given entorno de staging con dataset de referencia\n  When se envía POST /validar para una US típica\n  Then la medición p95 del request será < 500ms\n  And se registrará la métrica de latency en Dynatrace",
+      "Scenario: Validación individual promedio por debajo de 100ms\n  Given carga normal (1 VU)\n  When se realizan 100 requests consecutivos de validación\n  Then el promedio de latencia será < 100ms",
+      "Scenario: Failing fast en inputs malformados\n  Given un payload malformado\n  When se recibe el request\n  Then el sistema responderá en < 50ms con status 400 y mensaje de parse error"
+    ]
+  },
+  {
+    "familia": "Eficiencia de rendimiento",
+    "subatributo": "Utilización de recursos",
+    "id": "HU-005",
+    "title": "Uso de memoria y CPU dentro de límites aceptables",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Herramientas de profiling disponibles (Infra/DevOps).",
+      "Acceso a métricas de contenedores y procesos (SRE).",
+      "HU-004 completada: baseline de latencias y monitorización disponible."
+    ],
+    "narrativa": "Como Ingeniero de Infraestructura, Quiero que la validación individual use < 500MB de memoria y CPU < 80% por proceso Para dimensionar correctamente los entornos",
+    "scenarios": [
+      "Scenario: Memoria por proceso dentro del límite\n  Given ejecución de validación individual local con US grande\n  When se mide consumo de memoria\n  Then el proceso no superará 500MB de RAM",
+      "Scenario: CPU sostenida por debajo de umbral en carga normal\n  Given carga normal de 20 req/s durante 5 minutos\n  When se mide uso de CPU por proceso\n  Then promedio CPU por proceso será < 80%",
+      "Scenario: No leak de memory tras ejecución de batch\n  Given un batch de 500 US procesadas consecutivamente\n  When se monitoriza uso de memoria antes/después\n  Then no habrá incremento de memoria progresivo (no leak detectable)"
+    ]
+  },
+  {
+    "familia": "Eficiencia de rendimiento",
+    "subatributo": "Capacidad",
+    "id": "HU-006",
+    "title": "Determinar y sostener la capacidad de procesamiento",
+    "priority": "Alta",
+    "estimate": "8 puntos (≈ 3 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Scripts de carga (K6) y entorno de staging (DevOps).",
+      "Métricas base de rendimiento (SRE).",
+      "HU-004 e HU-005 completadas: benchmarks y profiling básicos para comparar."
+    ],
+    "narrativa": "Como SRE, Quiero que Gadget Inspector soporte un throughput y concurrencia definidos sin degradación inaceptable Para dimensionar el servicio y planificar escalado ante demanda",
+    "scenarios": [
+      "Scenario: Throughput sostenido mínimo\n  Given entorno de staging con dataset representativo\n  When se ejecuta un load test K6 con objetivo de 50 req/s durante 5 minutos\n  Then el throughput promedio será >= 50 req/s\n  And la tasa de errores será < 1% y p95 < 500ms",
+      "Scenario: Punto de degradación y comportamiento esperado tras superar capacidad\n  Given escenario de stress incrementando VUs hasta degradación\n  When la latencia p95 supere 800ms o http_req_failed > 5%\n  Then el sistema debe aplicar degradación controlada (rate-limit o 503)\n  And registrar un evento de \"capacity_breakpoint\" con métricas de estado",
+      "Scenario: Manejo de payloads grandes y límites de tamaño\n  Given una User Story con payload de tamaño grande (ej. descripción 1MB)\n  When se envía POST /validar\n  Then la petición será procesada correctamente si el tamaño <= MAX_PAYLOAD (configurable)\n  And si el tamaño > MAX_PAYLOAD se retornará 413 Payload Too Large con mensaje de límite"
+    ]
+  },
+  {
+    "familia": "Confiabilidad",
+    "subatributo": "Madurez",
+    "id": "HU-007",
+    "title": "Sistema estable y probado en producción",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Telemetría histórica disponible (SRE/Product Owner).",
+      "Pipeline de pruebas automatizadas estable (CI team).",
+      "HU-013 completada: registro de auditoría y telemetría disponible.",
+      "HU-021 completada: testabilidad mínima para ejecutar suites de humo."
+    ],
+    "narrativa": "Como Product Owner y SRE, Quiero que Gadget Inspector muestre bajos niveles de fallos operativos y cambios controlados Para confiar en el servicio durante su operación continua",
+    "scenarios": [
+      "Scenario: Baja tasa de fallos en producción\n  Given telemetría histórica de produccion\n  When se calcula tasa de errores en las últimas 30 días\n  Then la tasa de errores será < 0.5% y las regresiones estarán documentadas",
+      "Scenario: Cambios controlados y rollout gradual\n  Given despliegues automatizados con feature flags\n  When se activa un cambio en producción\n  Then el rollout será incremental y se podrá revertir si métricas clave empeoran",
+      "Scenario: Pruebas y monitoreo antes de promoción a producción\n  Given pipeline de CI/CD con etapas de staging y pruebas de contrato\n  When una build pasa staging\n  Then sólo se promociona a producción si pruebas y checks de calidad pasan"
+    ]
+  },
+  {
+    "familia": "Confiabilidad",
+    "subatributo": "Disponibilidad",
+    "id": "HU-008",
+    "title": "Alto uptime del servicio según SLA",
+    "priority": "Alta",
+    "estimate": "8 puntos (≈ 3 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Diseño de alta disponibilidad y despliegue en múltiples AZ (Arquitectura/SRE).",
+      "Pruebas de failover automatizadas en staging.",
+      "HU-009 y HU-010 completadas: tolerancia a fallos y capacidad de recuperación validadas."
+    ],
+    "narrativa": "Como SRE, Quiero que Gadget Inspector mantenga alta disponibilidad y degrade de forma segura cuando sea necesario Para cumplir con acuerdos de servicio y minimizar impacto al usuario",
+    "scenarios": [
+      "Scenario: SLA de disponibilidad >= 99.5%\n  Given métricas de uptime y monitoring\n  When se evalúa el periodo mensual\n  Then la disponibilidad será >= 99.5% y cualquier incumplimiento generará un incidente documentado",
+      "Scenario: Respuesta con grace bajo degradación\n  Given sobrecarga de requests\n  When el sistema no puede procesar a tasa normal\n  Then responderá con degrade mode (503 temporales con mensajes claros) y mantendrá operaciones críticas",
+      "Scenario: Redundancia de componentes críticos\n  Given servicios desplegados en múltiples AZ/zonas\n  When falla una zona\n  Then el tráfico será redirigido y la degradación será regresiva sin pérdida de datos"
+    ]
+  },
+  {
+    "familia": "Confiabilidad",
+    "subatributo": "Tolerancia a fallos",
+    "id": "HU-009",
+    "title": "Mantener funcionalidad ante fallos parciales",
+    "priority": "Alta",
+    "estimate": "8 puntos (≈ 3 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Configuración de circuit-breaker y endpoints alternativos (Infra/Integraciones).",
+      "Procedimientos de degradación definidos (SRE/PO)."
+    ],
+    "narrativa": "Como Ingeniero de Plataforma, Quiero que el sistema continue operando en presencia de fallos parciales (adaptadores externos, colas o infra) Para minimizar el impacto y permitir recuperación programada",
+    "scenarios": [
+      "Scenario: Circuit breaker y retries configurados\n  Given integración externa inestable\n  When se detectan errores repetidos\n  Then el sistema abrirá circuit-breaker y aplicará backoff/retry controlado",
+      "Scenario: Degradación funcional planificada\n  Given fallo en integración no crítica\n  When la integración falla\n  Then funcionalidades no críticas se degradan mientras que las críticas siguen operativas",
+      "Scenario: Failover automático entre dependencias\n  Given múltiples endpoints de integración\n  When una endpoint falla\n  Then el cliente alternativo será usado y se registrará evento de failover"
+    ]
+  },
+  {
+    "familia": "Confiabilidad",
+    "subatributo": "Capacidad de recuperación",
+    "id": "HU-010",
+    "title": "Restauración rápida tras incidentes",
+    "priority": "Alta",
+    "estimate": "8 puntos (≈ 3 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Backups y runbooks en staging (DevOps/SRE).",
+      "Acceso a orquestador (K8s) y permisos para testing (SRE).",
+      "HU-013 completada: almacenamiento de auditoría y runbooks disponibles."
+    ],
+    "narrativa": "Como SRE, Quiero que Gadget Inspector se recupere rápidamente de fallos y que existan runbooks automatizables Para reducir MTTR y el impacto sobre usuarios",
+    "scenarios": [
+      "Scenario: Reinicio y recuperación automatizada\n  Given un fallo de proceso en replica\n  When el proceso falla\n  Then un orquestador (K8s) reiniciará la réplica y el sistema volverá a estado operativo en tiempo definido (p.ej. < 2 minutos)",
+      "Scenario: Playbooks automatizados y runbooks disponibles\n  Given un incidente detectado por monitoring\n  When se dispara alerta crítica\n  Then se ejecutará playbook que contenga pasos automáticos y manuales para recuperación y se notificará al equipo",
+      "Scenario: Backups y restauración verificable\n  Given datos críticos almacenados (si aplica)\n  When se requiere restauración\n  Then habrá backups recientes y una ruta verificada de restauración en staging antes de usar en producción"
+    ]
+  },
+  {
+    "familia": "Seguridad",
+    "subatributo": "Confidencialidad",
+    "id": "HU-011",
+    "title": "Protección de tokens y datos sensibles en tránsito y reposo",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Secrets manager o vault configurado (DevOps/Security).",
+      "Políticas de logging y masking documentadas (Security).",
+      "HU-014 e HU-013 completadas: autenticación e inclusión de auditoría / logging."
+    ],
+    "narrativa": "Como Responsable de Seguridad, Quiero que Gadget Inspector no registre ni exponga tokens ni datos sensibles Para prevenir fugas de credenciales y datos",
+    "scenarios": [
+      "Scenario: No logging de tokens en texto plano\n  Given variable de entorno AZURE_TOKEN con valor sensible\n  When el servicio inicia y hace requests hacia Azure DevOps\n  Then ningún log ni stacktrace contendrá el valor del token\n  And se usará masking en logs para headers sensibles",
+      "Scenario: Comunicaciones TLS para integraciones externas\n  Given llamadas a Azure DevOps y Dynatrace\n  When se realizan las solicitudes\n  Then las conexiones usarán HTTPS y validarán certificados",
+      "Scenario: Almacenamiento de datos sensibles cifrado o evitado\n  Given necesidad de persistir datos sensibles (si aplica)\n  When se persisten tokens/credentials\n  Then se hará mediante secrets manager o cifrado fuerte y nunca en plain-text en repo"
+    ]
+  },
+  {
+    "familia": "Seguridad",
+    "subatributo": "Integridad",
+    "id": "HU-012",
+    "title": "Garantizar integridad de payloads y resultados",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Especificación del esquema de checksum/HMAC (Integraciones).",
+      "Claves y configuración para validación (Security/Integrations).",
+      "HU-013 completada: auditoría para rechazos y eventos."
+    ],
+    "narrativa": "Como Ingeniero de Integraciones, Quiero que Gadget Inspector detecte manipulación de payloads y garantice integridad Para evitar procesar datos alterados",
+    "scenarios": [
+      "Scenario: Rechazo de payload si HMAC inválido\n  Given integración que incluye header X-HMAC con checksum\n  When se recibe request y HMAC no coincide con payload\n  Then se rechazará la petición con status 401 o 422\n  And se registrará auditoría del intento",
+      "Scenario: Verificación de checksum opcional en entorno interno\n  Given configuración en ENV ENABLE_PAYLOAD_CHECKSUM=true\n  When se activa y se reciben peticiones externas\n  Then todas las peticiones se validan y las inválidas son rechazadas",
+      "Scenario: Integridad de resultados antes de envío a métricas\n  Given resultados de validación a enviar a Dynatrace\n  When se calcula payload de métricas\n  Then se validará que el hash del body coincide con expectativa y se reintenta si falla"
+    ]
+  },
+  {
+    "familia": "Seguridad",
+    "subatributo": "Responsabilidad / Auditoría",
+    "id": "HU-013",
+    "title": "Registro inmutable de ejecuciones y actores",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Infra para almacenamiento inmutable o WORM (DevOps/Compliance).",
+      "Definición de campos de auditoría (QA/Compliance)."
+    ],
+    "narrativa": "Como Compliance Officer, Quiero que cada validación genere un registro de auditoría inmutable con actor, timestamp y resultado Para poder investigar y responsabilizar acciones",
+    "scenarios": [
+      "Scenario: Crear registro de auditoría por validación\n  Given una validación iniciada por un actor (usuario o job)\n  When la validación termina (success o failure)\n  Then se genera un registro con fields: actor_id, timestamp, us_id, result, error_codes\n  And el registro es consultable por QA y SOC con permisos read-only",
+      "Scenario: Inmutabilidad parcial de registros de auditoría\n  Given un registro de auditoría ya creado\n  When se intenta modificar por API interna\n  Then la operación será denegada y se registrará intento de modificación",
+      "Scenario: Retención y acceso controlado a logs de auditoría\n  Given política de retención (90 días)\n  When se solicita acceso a logs para auditoría forense\n  Then solo roles con permiso (QA/SOC) podrán acceder y se auditará la consulta"
+    ]
+  },
+  {
+    "familia": "Seguridad",
+    "subatributo": "Autenticación",
+    "id": "HU-014",
+    "title": "Verificación de identidad antes de permitir acciones",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Integración con proveedor de identidad (IdP) disponible (IT/Security).",
+      "Configuración de tokens y scopes (Security/DevOps).",
+      "HU-013 completada para asegurar auditoría de eventos de login."
+    ],
+    "narrativa": "Como Responsable de Seguridad, Quiero que todas las interacciones que requieran privilegios verifiquen la identidad del actor Para prevenir accesos no autorizados y asegurar trazabilidad",
+    "scenarios": [
+      "Scenario: Login/autenticación para usuarios con privilegios\n  Given un usuario con credenciales válidas en el sistema de identidad corporativa\n  When el usuario solicita token para operar contra endpoints sensibles\n  Then se emitirá un token válido con expiración y scope apropiado\n  And el token será usable en llamadas subsecuentes para identificar actor",
+      "Scenario: Rechazo de peticiones sin token o con token inválido\n  Given una petición a endpoint protegido sin header Authorization o con token expirado\n  When el request llega al API\n  Then la respuesta tendrá status 401 Unauthorized\n  And no se ejecutará ninguna operación sensible",
+      "Scenario: Autenticación multifactor en operaciones críticas\n  Given configuración corporativa que exige MFA para operaciones CRUD sobre reglas\n  When un usuario intenta modificar reglas sensibles\n  Then deberá validar segundo factor antes de que la operación sea aceptada"
+    ]
+  },
+  {
+    "familia": "Seguridad",
+    "subatributo": "Autorización",
+    "id": "HU-015",
+    "title": "Control de acceso granular basado en roles y scopes",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Matriz de roles y permisos definida por administración (Admin/Platform).",
+      "Endpoints protegidos y hooks de autorización en lugar (Dev team).",
+      "HU-014 completada: autenticación funcionando antes de implementar autorización."
+    ],
+    "narrativa": "Como Administrador de Plataforma, Quiero que Gadget Inspector aplique permisos por rol y ámbito (scope) Para asegurar que solo actores autorizados realicen acciones específicas",
+    "scenarios": [
+      "Scenario: Acceso permitido según rol\n  Given un actor con rol \"qa\" y permiso \"read:validation\"\n  When el actor consulta endpoint de validaciones\n  Then la respuesta será 200 y retornará los resultados permitidos",
+      "Scenario: Operación prohibida según permisos insuficientes\n  Given un actor con rol \"viewer\" sin permiso de modificación\n  When intenta POST /rules/update\n  Then la respuesta será 403 Forbidden\n  And en logs de auditoría se registrará intento de acceso denegado",
+      "Scenario: Scope temporal/ambiental para permisos\n  Given un token con scope limitado a \"staging\" y horario 09:00-18:00\n  When se usa fuera del horario o en producción\n  Then la petición será rechazada con 403 y motivo explícito"
+    ]
+  },
+  {
+    "familia": "Seguridad",
+    "subatributo": "No repudio (Non-repudiation)",
+    "id": "HU-016",
+    "title": "Imposibilidad de negar acciones realizadas",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Servicios de firma o huella (crypto) disponibles (Security).",
+      "Logs de auditoría habilitados (HU-013) y no deben ser modificables."
+    ],
+    "narrativa": "Como Compliance Officer, Quiero que las acciones críticas queden asociadas de forma verificable al actor Para evitar que un actor niegue haber realizado una operación",
+    "scenarios": [
+      "Scenario: Firma de operaciones críticas y registro verificable\n  Given una operación de cambio sobre reglas de validación\n  When el actor realiza la operación\n  Then el sistema almacenará firma/huella (hash) de la petición vinculada al actor y timestamp\n  And el registro permitirá verificar la integridad del payload y la autoría",
+      "Scenario: Evidencia de entrega para jobs automatizados\n  Given un job automatizado que ejecuta validaciones programadas\n  When el job finaliza y genera resultados\n  Then se registrará evidencia (id de job, logs firmados) que prueban ejecución y autoría",
+      "Scenario: Pruebas de no-repudio ante disputa\n  Given una disputa donde un actor niega haber aprobado un cambio\n  When se solicita verificación forense\n  Then el sistema proporcionará registros firmados que permitan verificar la autoría y contenido inalterado"
+    ]
+  },
+  {
+    "familia": "Mantenibilidad",
+    "subatributo": "Analizabilidad",
+    "id": "HU-017",
+    "title": "Facilitar análisis del código y pruebas",
+    "priority": "Media",
+    "estimate": "3 puntos (≈ 1 jornada)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Acceso a documentación del código y mapa de módulos (Arquitectura/Docs).",
+      "Repositorio con tests y coverage habilitado (CI)."
+    ],
+    "narrativa": "Como desarrollador nuevo en el proyecto, Quiero poder entender dónde impactan los cambios y qué tests cubren esa parte Para modificar con confianza y sin romper producción",
+    "scenarios": [
+      "Scenario: Reporte de tests afectados por cambio de código\n  Given un cambio en archivo `application/use_cases/validate_us.py`\n  When se ejecuta pre-commit o pipeline con test selection\n  Then el sistema listará tests afectados y un resumen de fallos",
+      "Scenario: Documentación inline y ejemplos de uso\n  Given la regla `RuleFormatComoQuieroPara`\n  When el desarrollador consulta la documentación en el repo\n  Then encontrará ejemplos y tests vinculados que aclaran comportamiento",
+      "Scenario: Métricas de cobertura por módulo disponibles\n  Given ejecución de `just test-cov`\n  When se genera reporte HTML\n  Then se podrá ver coverage por módulo y líneas faltantes claramente marcadas"
+    ]
+  },
+  {
+    "familia": "Mantenibilidad",
+    "subatributo": "Modularidad",
+    "id": "HU-018",
+    "title": "Componentes modulares y desacoplados",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Interfaces y boundaries definidos (Arquitectura).",
+      "Aprobación de diseño de módulos (Arquitectura/PO)."
+    ],
+    "narrativa": "Como Arquitecto de Software, Quiero que el sistema esté dividido en módulos con interfaces claras Para facilitar reemplazos, pruebas aisladas y evolución independiente",
+    "scenarios": [
+      "Scenario: Módulos con interfaces públicas bien definidas\n  Given la existencia de un módulo de infraestructure y un módulo de domain\n  When se revisan las dependencias entre módulos\n  Then no habrá importaciones directas desde domain a infraestructure (solo a través de interfaces)",
+      "Scenario: Reemplazo de un adaptador sin cambios en dominio\n  Given implementación alternativa de `AzureDevOpsClient`\n  When se inyecta la nueva implementación en la factory\n  Then las pruebas de domain y application no deberán fallar",
+      "Scenario: Tamaño y responsabilidad de módulos razonable\n  Given un análisis estático de complejidad por módulo\n  When se detecta un módulo con alta complejidad (> threshold)\n  Then se generará una tarea para refactor y descomposición"
+    ]
+  },
+  {
+    "familia": "Mantenibilidad",
+    "subatributo": "Reusabilidad",
+    "id": "HU-019",
+    "title": "Código y utilidades reutilizables entre componentes",
+    "priority": "Media",
+    "estimate": "3 puntos (≈ 1 jornada)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Biblioteca `app/shared` o similar creada o plan para su creación (Equipo de desarrollo).",
+      "Lista de utilidades identificadas para extracción."
+    ],
+    "narrativa": "Como Desarrollador, Quiero tener utilidades y librerías internas reutilizables Para evitar duplicación y facilitar nuevo desarrollo",
+    "scenarios": [
+      "Scenario: Biblioteca de utilidades centralizada\n  Given helpers para limpieza de HTML y parseo de campos\n  When otro módulo los necesita\n  Then importará desde `app/shared` o paquete común y no duplicará lógica",
+      "Scenario: Reutilización de reglas comunes\n  Given regla común para validación de campos obligatorios\n  When se requiere la misma validación en otro contexto\n  Then se usará la regla existente sin copiar/pegar",
+      "Scenario: Documentación de API interna para reuse\n  Given funciones expuestas para reuse\n  When un desarrollador las consulta\n  Then encontrará ejemplos y contratos (types) que permiten integrarlas correctamente"
+    ]
+  },
+  {
+    "familia": "Mantenibilidad",
+    "subatributo": "Modificabilidad",
+    "id": "HU-020",
+    "title": "Facilidad para realizar cambios y extensiones",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Módulos y puntos de extensión documentados (Arquitectura).",
+      "Tests de regresión en CI para validar cambios."
+    ],
+    "narrativa": "Como Equipo de Desarrollo, Quiero que el código sea fácil de modificar con bajo riesgo de efectos colaterales Para acelerar entrega de mejoras y correcciones",
+    "scenarios": [
+      "Scenario: Cambios localizados con tests que detectan regresiones\n  Given un cambio en la lógica de una regla\n  When se ejecutan tests unitarios y de integración\n  Then los tests afectados fallarán si hay regresión y el pipeline bloqueará el merge",
+      "Scenario: Documentación de puntos de extensión\n  Given puntos de extensión (factories, interfaces)\n  When un desarrollador añade nueva funcionalidad\n  Then la documentación indica cómo extender sin cambiar core",
+      "Scenario: Refactor seguro con cobertura adecuada\n  Given un refactor planificado\n  When se ejecuta suite de tests completa y mutation testing nightly\n  Then la cobertura y kill rate no deben bajar por debajo de umbrales acordados"
+    ]
+  },
+  {
+    "familia": "Mantenibilidad",
+    "subatributo": "Testabilidad",
+    "id": "HU-021",
+    "title": "Código diseñado para ser testeable automáticamente",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Patrón de inyección de dependencias aplicado en el código (Dev team).",
+      "Fakes/mocks disponibles para integraciones (QA)."
+    ],
+    "narrativa": "Como Ingeniero de QA, Quiero que las unidades sean fácilmente aislables y comprobables Para crear y mantener pruebas rápidas y fiables",
+    "scenarios": [
+      "Scenario: Código con inyección de dependencias para mocks\n  Given `UserStoryValidator` y sus reglas\n  When se ejecutan tests unitarios\n  Then todas las dependencias externas estarán mockeadas mediante inyección y los tests serán determinísticos",
+      "Scenario: Tests rápidos para reglas individuales\n  Given una nueva regla añadida al dominio\n  When se escribe su test unitario\n  Then el test ejecutará en < 100ms y será parte de suite unitarias",
+      "Scenario: Facilidad para pruebas de integración y E2E\n  Given adaptadores externos (AzureDevOps, Dynatrace)\n  When se configuran mocks/fakes en CI\n  Then las pruebas de integración y E2E se ejecutarán sin depender de servicios reales y con resultados reproducibles"
+    ]
+  },
+  {
+    "familia": "Usabilidad",
+    "subatributo": "Reconocimiento de idoneidad",
+    "id": "HU-022",
+    "title": "Mostrar claramente si una User Story es apta/compatible con el proceso",
+    "priority": "Alta",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "HU-003 y HU-022 (criterios de idoneidad) para mostrar el resultado correcto.",
+      "Configuración de `fit_for_purpose` y reportes agregados (Product/Dev)."
+    ],
+    "narrativa": "Como Product Owner, Quiero que Gadget Inspector indique de forma clara y legible cuándo una User Story cumple los criterios mínimos de idoneidad Para que el equipo visualice rápidamente el estado y tome decisiones de priorización",
+    "scenarios": [
+      "Scenario: Indicador claro de idoneidad en respuesta\n  Given una User Story enviada a POST /validar\n  When la US cumple criterios de idoneidad\n  Then la respuesta incluirá field `fit_for_purpose: true` y un status visual en el dashboard de Dynatrace",
+      "Scenario: Mensajes explicativos para no idoneidad\n  Given una User Story que no cumple idoneidad\n  When se procesa la validación\n  Then body.errors incluirá razones y una sugerencia accionable para alcanzar idoneidad",
+      "Scenario: Resumen agregado para lote\n  Given un batch de User Stories\n  When se procesa el batch\n  Then el reporte incluirá conteo de aptas y no aptas y enlaces a ejemplos fallidos"
+    ]
+  },
+  {
+    "familia": "Usabilidad",
+    "subatributo": "Curva de aprendizaje",
+    "id": "HU-023",
+    "title": "Reducir el tiempo hasta que un nuevo usuario haga validaciones correctas",
+    "priority": "Media",
+    "estimate": "3 puntos (≈ 1 jornada)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Documentación y ejemplos iniciales para onboarding (Docs/PO).",
+      "Payloads de ejemplo en repo (Dev/QA)."
+    ],
+    "narrativa": "Como Responsable de Onboarding, Quiero que las herramientas y la documentación permitan a un nuevo usuario entender y usar Gadget Inspector en el menor tiempo posible Para acelerar adopción y reducir consultas a soporte",
+    "scenarios": [
+      "Scenario: Tutorial interactivo para primer uso\n  Given un operador nuevo que accede al repositorio\n  When ejecuta `just setup && just run-example`\n  Then dispondrá de un tutorial/texto de ejemplo que guíe la primera validación y un test de verificación",
+      "Scenario: Documentación mínima necesaria para tareas comunes\n  Given la wiki/documentación del repo\n  When un usuario busca \"cómo validar una User Story\"\n  Then encontrará un paso a paso con ejemplos y payloads listos para usar",
+      "Scenario: Métrica de tiempo hasta primer éxito\n  Given datos de uso en staging\n  When se mide tiempo desde primer acceso hasta primera validación exitosa\n  Then el tiempo promedio será < 15 minutos para usuarios con permiso básico"
+    ]
+  },
+  {
+    "familia": "Usabilidad",
+    "subatributo": "Operabilidad",
+    "id": "HU-024",
+    "title": "Interfaces y APIs operables y fáciles de usar por operadores y SREs",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Endpoints y comandos operativos implementados (Dev/DevOps).",
+      "Accesos y runbooks para SREs (SRE/DevOps)."
+    ],
+    "narrativa": "Como Operador, Quiero que las operaciones comunes (reprocesar batch, reintentar job, ver logs) sean simples y reproducibles Para reducir el tiempo de operación y errores humanos",
+    "scenarios": [
+      "Scenario: Endpoints para reintentos y reprocesos\n  Given un job fallido o un batch con errores\n  When se invoca POST /jobs/{job_id}/retry o POST /batch/{batch_id}/reprocess\n  Then el job se reencola y el sistema registra el intento en auditoría",
+      "Scenario: Comandos simples para SRE\n  Given el repositorio con Justfile\n  When un SRE ejecuta `just reprocess-sample` o `just tail-logs`\n  Then se ejecutará la acción esperada y se mostrarán instrucciones claras al operador",
+      "Scenario: Telemetría legible y acciones recomendadas\n  Given un incidente detectado en Dynatrace\n  When se visualiza el incidente\n  Then el tablero mostrará pasos recomendados para mitigación y link a runbook"
+    ]
+  },
+  {
+    "familia": "Usabilidad",
+    "subatributo": "Protección de errores",
+    "id": "HU-025",
+    "title": "Manejo y presentación de errores que guíen la corrección",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Si",
+    "requisitos_previos": [
+      "Taxonomía de errores y códigos definida (QA/Product).",
+      "Integraciones instrumentadas para capturar contexto (Integrations/Infra)."
+    ],
+    "narrativa": "Como QA y Operador, Quiero que los errores se presenten con contexto y sugerencias para corregirlos Para reducir tiempo de diagnóstico y corrección",
+    "scenarios": [
+      "Scenario: Mensajes de error con contexto útil\n  Given una User Story inválida por regla X\n  When se procesa la validación\n  Then body.errors incluirá campo, código, descripción del problema y ejemplo de corrección",
+      "Scenario: Clasificación de errores por severidad\n  Given distintos tipos de fallo (parse, business-rule, external-integration)\n  When se generan errores\n  Then cada error incluirá `severity` y el dashboard podrá filtrar por severidad",
+      "Scenario: Prevención de cascadas por errores externos\n  Given fallo en integración externa (p.ej. Azure DevOps indisponible)\n  When se procesan requests dependientes\n  Then el sistema aplicará circuit-breaker y retornará mensajes 503 con retry-after"
+    ]
+  },
+  {
+    "familia": "Usabilidad",
+    "subatributo": "Estética de interfaz (tablero/visualización)",
+    "id": "HU-026",
+    "title": "Visualización clara y estética en tableros y reportes (Dynatrace)",
+    "priority": "Baja",
+    "estimate": "2 puntos (≈ 0.5 jornada)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Conexión con Dynatrace u otra herramienta de dashboard (DevOps/Product).",
+      "Activos de diseño (UX) para paleta y guías (PO/UX).",
+      "HU-022 completada: datos de idoneidad disponibles para mostrar en dashboards."
+    ],
+    "narrativa": "Como Product Owner y Equipo de QA, Quiero que las métricas y reportes se presenten de forma estética y usable en Dynatrace o tablero equivalente Para facilitar la interpretación rápida del estado y resultados",
+    "scenarios": [
+      "Scenario: Dashboard con visualización clara de aptitud y errores\n  Given integración con Dynatrace que recibe métricas y eventos\n  When se visualiza el tablero de Gadget Inspector\n  Then habrá secciones claramente etiquetadas para aptitud, errores críticos, throughput y tiempos de respuesta",
+      "Scenario: Consistencia visual y colores semánticos\n  Given el dashboard y reportes exportables\n  When se revisa la paleta y elementos visuales\n  Then se seguirá una guía de estilo con colores para estados OK/WARN/ERROR",
+      "Scenario: Export y snapshots para reporting\n  Given la necesidad de reportes periódicos\n  When se solicita export del estado semanal\n  Then se generará snapshot PDF/imagen desde Dynatrace y se guardará en results-directory con metadatos"
+    ]
+  },
+  {
+    "familia": "Usabilidad",
+    "subatributo": "Accesibilidad",
+    "id": "HU-027",
+    "title": "Asegurar accesibilidad de la documentación y tableros",
+    "priority": "Media",
+    "estimate": "3 puntos (≈ 1 jornada)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Documentación accesible y validadores WCAG disponibles (Docs/UX).",
+      "Responsable de inclusión asignado para revisión (PO/Accessibility).",
+      "HU-022 y HU-026 recomendadas: criterios de idoneidad y assets visuales."
+    ],
+    "narrativa": "Como Responsable de Inclusión, Quiero que la documentación y tableros sean accesibles (contrastes, lectura por pantalla, estructura de contenido) Para que personas con diferentes capacidades puedan usar las herramientas y revisar resultados",
+    "scenarios": [
+      "Scenario: Documentación compatible con screen readers\n  Given la documentación en Markdown/HTML\n  When se usa un screen reader estándar\n  Then la documentación será navegable y las secciones estarán etiquetadas correctamente",
+      "Scenario: Contraste y tamaño legible en tableros\n  Given el dashboard de Dynatrace\n  When se evalúa contraste de colores y tamaño de texto\n  Then cumplirá WCAG AA para contraste y la tipografía será escalable",
+      "Scenario: Alternativas textuales para gráficos\n  Given gráficos y visualizaciones en el tablero\n  When un usuario solicita versión textual\n  Then se podrá descargar resumen textual con métricas clave y descripción de hallazgos"
+    ]
+  },
+  {
+    "familia": "Portabilidad",
+    "subatributo": "Instalabilidad",
+    "id": "HU-028",
+    "title": "Instalación reproducible por Docker y variables de entorno",
+    "priority": "Media",
+    "estimate": "3 puntos (≈ 1 jornada)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Imagen Docker y `.env.example` en repo (DevOps).",
+      "Pipeline de construcción de imagen y pruebas de arranque (CI/DevOps).",
+      "HU-028 completada: instalabilidad validada antes de ejecutar guías de despliegue."
+    ],
+    "narrativa": "Como Ingeniero de DevOps, Quiero poder levantar la imagen y validar que el servicio arranca con variables requeridas Para automatizar despliegues y entornos de pruebas",
+    "scenarios": [
+      "Scenario: Arranque correcto con variables requeridas\n  Given imagen docker `gadget-inspector:latest` y variables AZURE_TOKEN, DT_API_KEY definidas\n  When se ejecuta container\n  Then el servicio escucha en /validar y responde 200 para payload de ejemplo",
+      "Scenario: Fallo claro si falta variable requerida\n  Given imagen docker y sin AZURE_TOKEN exportado\n  When se inicia el container\n  Then el proceso falla con mensaje claro indicando variable faltante y exit code != 0",
+      "Scenario: Configuración por archivo .env.example y documentación\n  Given el repo incluye `.env.example`\n  When un operador copia `.env.example` a `.env` y completa valores\n  Then el servicio arranca correctamente y la documentación explica cada variable"
+    ]
+  },
+  {
+    "familia": "Portabilidad",
+    "subatributo": "Adaptabilidad",
+    "id": "HU-029",
+    "title": "Soporte para ejecución en múltiples entornos y plataformas",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Adapters y flags de configuración para distintos providers (Dev/Platform).",
+      "Matriz de pruebas en CI para runtimes (CI team).",
+      "HU-028 completada: imagen y variables estandarizadas para diferentes entornos."
+    ],
+    "narrativa": "Como Ingeniero de Plataforma, Quiero que Gadget Inspector se adapte a distintos entornos (local, staging, cloud providers, distintos SO) mediante configuración y contenedores Para desplegar y ejecutar el servicio sin cambios de código en diferentes plataformas",
+    "scenarios": [
+      "Scenario: Configuración por provider y flags\n  Given una imagen docker y opciones de configuración (ENV y flags) para providers como Azure, AWS o GCP\n  When se despliega con la variable PROVIDER=aws o PROVIDER=azure\n  Then el servicio usará el adaptador correspondiente y las integraciones externas apuntarán al provider configurado",
+      "Scenario: Compatibilidad con múltiples versiones de runtime\n  Given matrices de CI que incluyen Python 3.10 y 3.11\n  When se ejecutan tests unitarios en ambas versiones\n  Then la suite pasará en ambas y no habrá import errors ni deprecations críticos",
+      "Scenario: Soporte para ejecución local y en contenedor sin cambios funcionales\n  Given el repositorio clonado y la imagen docker construida\n  When se ejecuta la app localmente (venv) y dentro del container con la misma configuración\n  Then los endpoints funcionales (/validar) retornarán resultados consistentes y logs con mismo formato"
+    ]
+  },
+  {
+    "familia": "Portabilidad",
+    "subatributo": "Capacidad de reemplazo",
+    "id": "HU-030",
+    "title": "Remplazabilidad de adaptadores y dependencias externas",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "No",
+    "requisitos_previos": [
+      "Interfaces de adaptadores y factory pattern (Arquitectura/Dev).",
+      "Tests de contrato para nuevos adaptadores (QA).",
+      "HU-018 y HU-030 recomendadas: modularidad y capacidad de reemplazo."
+    ],
+    "narrativa": "Como Arquitecto de Software, Quiero poder reemplazar implementaciones de adaptadores (p.ej. almacenamiento, colas, integración con AzureDevOps) sin cambiar el dominio Para permitir migraciones, pruebas A/B o cambios de proveedor con mínimo riesgo",
+    "scenarios": [
+      "Scenario: Reemplazo de adaptador configurado por fábrica\n  Given implementación original de `AzureDevOpsClient` y una nueva implementación `AzureDevOpsClientMock` o `AltDevOpsClient`\n  When la factory inyecta la nueva implementación mediante configuración\n  Then las pruebas de dominio y los tests de integración contra fakes pasarán sin necesidad de cambios en la lógica del dominio",
+      "Scenario: Reemplazo en caliente con despliegue controlado (rolling update)\n  Given un despliegue en Kubernetes con 3 réplicas\n  When se aplica un rolling update que cambia el adaptador de almacenamiento\n  Then no habrá pérdidas de requests y la versión anterior se podrá restaurar si se detecta fallo en la nueva implementación",
+      "Scenario: Validación de compatibilidad tras reemplazo\n  Given sustitución de un adaptador por otro\n  When se ejecutan tests de contrato (consumer-driven contract tests) y smoke tests en staging\n  Then los contratos se cumplen y el pipeline permitirá el merge/deploy sólo si los tests pasan"
+    ]
+  },
+  {
+    "familia": "Compatibilidad",
+    "subatributo": "Interoperabilidad",
+    "id": "HU-031",
+    "title": "Interoperabilidad con otros sistemas y formatos",
+    "priority": "Media",
+    "estimate": "5 puntos (≈ 2 jornadas)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Esquemas y contratos (OpenAPI/JSON Schema) definidos (Integraciones).",
+      "Tests de integración con muestras JSON/YAML (QA/Integrations).",
+      "HU-030 completada: reemplazabilidad y adaptadores listos ayudan la interoperabilidad."
+    ],
+    "narrativa": "Como Integrador, Quiero que Gadget Inspector pueda intercambiar datos y funcionar con sistemas externos que usen formatos y protocolos estándar Para integrar sin fricción con pipelines externos y herramientas de terceros",
+    "scenarios": [
+      "Scenario: Soporte de formatos estándar (JSON, YAML)\n  Given payloads en JSON y YAML conformes al contrato\n  When se envía POST /validar con cada formato\n  Then el servicio parseará y procesará ambos formatos correctamente y retornará status 200",
+      "Scenario: Integración con herramientas externas vía API estándar\n  Given endpoints de Azure DevOps y un cliente HTTP estándar\n  When Gadget Inspector envía y recibe datos según API pública\n  Then las interacciones cumplirán el contrato y no habrá parsing errors ni pérdida de campos relevantes",
+      "Scenario: Versionado de contrato y compatibilidad gradual\n  Given una nueva versión del contrato con cambios no rompientes\n  When se ofrece soporte en modo backward-compatible\n  Then el sistema procesará payloads v1 y v2 y registrará advertencias sólo para campos deprecados"
+    ]
+  },
+  {
+    "familia": "Compatibilidad",
+    "subatributo": "Coexistencia",
+    "id": "HU-032",
+    "title": "Coexistencia con otros sistemas sin interferencias",
+    "priority": "Baja",
+    "estimate": "2 puntos (≈ 0.5 jornada)",
+    "estado_de_terminacion": "Sí",
+    "requisitos_previos": [
+      "Configuración por namespace y quotas en cluster (SRE/DevOps).",
+      "Política de nombres/tenants definida (Platform/DevOps).",
+      "HU-029 y HU-006 recomendadas: adaptabilidad y dimensionamiento para coexistencia."
+    ],
+    "narrativa": "Como Ingeniero de Plataforma, Quiero que Gadget Inspector pueda coexistir en la misma infraestructura con servicios que usen recursos compartidos Para desplegar múltiples servicios en un mismo cluster sin conflictos",
+    "scenarios": [
+      "Scenario: Compartición segura de recursos (puertos, colas, storage)\n  Given múltiples servicios desplegados en el mismo cluster\n  When Gadget Inspector se despliega junto a otros servicios\n  Then no habrá conflictos de puertos, colas o mounts y las reglas de namespacing se respetarán",
+      "Scenario: Configuración por namespace/tenant\n  Given despliegue multi-tenant o multi-namespace\n  When se crean instancias separadas del servicio\n  Then cada instancia usará su propio esquema de configuración y no accederá a recursos de otras instancias",
+      "Scenario: Coexistencia sin degradación de rendimiento\n  Given cargas combinadas de varios servicios en el cluster\n  When se mide rendimiento y latencias\n  Then Gadget Inspector mantendrá su SLA y no impedirá el correcto funcionamiento de servicios vecinos"
+    ]
+  }
+]
+  
